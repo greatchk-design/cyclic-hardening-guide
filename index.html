@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>금속 반복 경화 가이드</title>
+<meta name="claude:search" content="Abaqus에서 금속이 반복 하중을 받을 때 등방 경화, 이동 경화, 복합 경화가 어떻게 다른지 보여 주는 한국어 기술 자료. 하중 이력을 재생하고, 계수를 바꾸면 응력-변형률 루프와 Abaqus 입력 줄이 함께 바뀐다.">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#14181c);--soft:light-dark(#f1f3f4,#1e2429);--ink:light-dark(#15191d,#eef1f3);--mut:light-dark(#59636b,#a5afb7);--line:light-dark(#d5dadd,#38424a);--iso:light-dark(#1565c0,#6db3ff);--kin:light-dark(#d1440c,#ff9466)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 Pretendard,"Malgun Gothic","Apple SD Gothic Neo",sans-serif;word-break:keep-all;overflow-x:clip}
+section{padding:clamp(30px,4.5vw,60px) max(5vw,16px)}section>*{max-width:1080px;margin-inline:auto}.soft{background:var(--soft)}
+h1{font-size:clamp(31px,4.6vw,50px);line-height:1.15;letter-spacing:-.02em;margin-block:0 12px}h2{font-size:clamp(23px,2.8vw,31px);line-height:1.3;letter-spacing:-.01em;margin-block:0 12px}h3{font-size:18px;margin:22px 0 4px}
+p{margin-block:0 14px}section>p,li,td{max-width:72ch}section>p{margin-inline:max(0px,calc((100% - 1080px)/2)) auto}
+.note{color:var(--mut);font-size:14px}.iso{color:var(--iso)}.kin{color:var(--kin)}b.iso,b.kin{font-weight:700}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(20px,4vw,48px)}.calc{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(20px,3vw,40px)}
+svg{display:block;width:100%;overflow:visible}svg text{font:13px Pretendard,"Malgun Gothic",sans-serif;fill:var(--ink)}svg .m{fill:var(--mut)}svg .b{font-weight:700}
+.play{display:flex;gap:14px;align-items:center;margin-top:10px}button{font:600 15px/1 inherit;font-family:inherit;min-height:44px;padding:0 18px;border:1px solid var(--ink);background:var(--bg);color:var(--ink);cursor:pointer;border-radius:4px}button[aria-pressed=true],.play button{background:var(--ink);color:var(--bg)}
+button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid var(--kin);outline-offset:2px}
+input[type=range]{width:100%;height:44px;margin:0;accent-color:var(--ink)}#say{min-height:3.4em;margin-top:8px;font-size:17px}
+.pre{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}.sl{display:grid;grid-template-columns:minmax(0,1fr) auto;font-size:15px}.sl input{grid-column:1/3;height:34px}.sl output{font-weight:700;font-variant-numeric:tabular-nums}
+.out{display:flex;flex-wrap:wrap;gap:8px 32px;margin:12px 0}.out div{font-size:14px;color:var(--mut)}.out b{display:block;font-size:25px;line-height:1.3;color:var(--ink);font-variant-numeric:tabular-nums}
+.code{position:relative}pre{margin:10px 0;padding:16px;background:var(--soft);overflow-x:auto;font:14px/1.6 Consolas,"Malgun Gothic",monospace}.soft pre{background:var(--bg)}.code button{position:absolute;right:8px;top:8px;min-height:36px;padding:0 12px;font-size:13px}code{font-family:Consolas,monospace;overflow-wrap:anywhere}
+table{border-collapse:collapse;width:100%}th,td{text-align:left;vertical-align:top;padding:10px 12px 10px 0;border-bottom:1px solid var(--line)}th{font-size:14px;color:var(--mut)}
+ol,ul{padding-left:1.3em;margin:0}li{margin-bottom:8px}a{color:inherit}
+@media(max-width:760px){.two,.calc{grid-template-columns:minmax(0,1fr)}pre{padding-top:52px;white-space:pre-wrap}td,th{font-size:14px;padding-right:8px}}
+@media print{:root{color-scheme:light}section{padding:14px 0}.play,.code button,.pre{display:none}h2,h3{break-after:avoid}tr,svg,pre,li{break-inside:avoid}.soft{background:none}pre,.soft pre{border:1px solid #d5dadd;white-space:pre-wrap;padding:12px 16px}.calc{grid-template-columns:2fr 3fr}h1{font-size:30px}h2{font-size:21px}body{font-size:14px}}
+</style></head><body>
+<section>
+<h1>당길 때는 같은 재료,<br>되돌리면 다른 재료</h1>
+<p>인장 곡선에 똑같이 맞춘 두 경화 모델이라도 하중을 되돌리면 압축에서 다시 항복하는 응력이 <b class="kin">−161 MPa</b>와 <b class="iso">−439 MPa</b>로 갈라집니다. 반복 하중을 받는 부품이라면 인장 곡선이 맞는지만 보고 경화 모델을 고를 수 없습니다.</p>
+<svg id="hero" height="400" role="img" aria-label="등방 경화와 이동 경화의 응력-변형률 곡선, 그리고 탄성으로 움직이는 응력 범위"></svg>
+<div class="play"><button id="go" type="button">재생</button><input id="tt" type="range" min="0" max="180" value="180" aria-label="하중 진행"></div>
+<p id="say" aria-live="polite"></p>
+<p class="note">Abaqus 2022 단일 요소(C3D8) 결과. E 200,000 MPa, 초기 항복응력 300 MPa, 경화 기울기 5,000 MPa, 변형률 ±3 %. 가상 재료이며 수치는 예시입니다. Abaqus 해석 실무자용 기술 자료 (초안).</p>
+</section>
+
+<section class="soft">
+<h2>차이는 탄성 범위가 커지느냐, 옮겨 가느냐입니다</h2>
+<div class="two">
+<div><h3 class="iso">등방 경화: 범위가 커진다</h3><p>소성 변형이 쌓일수록 다시 항복하기까지 견디는 범위가 양쪽으로 똑같이 넓어집니다. 439 MPa까지 당긴 뒤에는 압축에서도 439 MPa가 되어야 항복합니다. 한 방향으로만 누르거나 당기는 해석에 맞습니다.</p></div>
+<div><h3 class="kin">이동 경화: 범위가 옮겨 간다</h3><p>범위의 폭은 초기 항복응력의 두 배(600 MPa)로 그대로이고, 중심이 당긴 쪽으로 따라갑니다. 그래서 되돌리면 더 일찍 항복합니다. 실제 금속에서 보이는 이 현상을 바우싱거 효과라고 합니다. 옮겨 간 중심의 응력이 배응력(back stress, α)입니다.</p></div>
+</div>
+<p style="margin-top:14px">실제 금속은 대개 두 가지가 함께 일어납니다. Abaqus의 복합 경화(Combined)는 중심의 이동과 범위의 변화를 따로 입력받습니다.</p>
+</section>
+
+<section>
+<h2>계수를 바꿔 루프를 직접 만들어 보십시오</h2>
+<p>아래에서 계수를 움직이면 10회 반복한 루프와 Abaqus 입력 줄이 함께 바뀝니다.</p>
+<div class="pre" id="pre"></div>
+<div class="calc"><div id="sl"></div><div><svg id="loop" height="330" role="img" aria-label="계수에 따른 응력-변형률 루프"></svg>
+<div class="out" id="out"></div></div></div>
+<div class="code"><button type="button" data-c="kw">복사</button><pre id="kw"></pre></div>
+<ul>
+<li><b>C</b>는 중심이 처음 움직이는 기울기, <b>γ</b>는 그 움직임이 멈춰 가는 빠르기입니다. 중심은 <span style="white-space:nowrap">C/γ</span>를 넘지 못합니다. γ가 0이면 멈추지 않고 직선으로 갑니다.</li>
+<li><b>Q∞</b>는 탄성 범위의 <b>절반</b>이 최종적으로 커지는 양, <b>b</b>는 그 빠르기입니다. 전체 폭은 Q∞의 두 배만큼 커집니다. Q∞가 음수이면 반복할수록 물러지는 재료가 됩니다.</li>
+</ul>
+<p class="note" style="margin-top:10px">이 그래프는 Abaqus 복합 경화와 같은 식(배응력 1개, 단축, 소변형)을 브라우저에서 계산한 것입니다. 경향을 익히는 용도이며, 부품 평가는 Abaqus로 하십시오. 탄성계수는 200,000 MPa로 고정했습니다. 입력 줄은 <code>*MATERIAL</code>과 <code>*ELASTIC</code> 아래에 넣고, 두 키워드의 초기 항복응력은 같은 값으로 둡니다.</p>
+</section>
+
+<section class="soft">
+<h2>인장 곡선 한 번으로 맞추면, 이 예제에서는 반복 응력을 14&nbsp;% 낮게 봅니다</h2>
+<p>반복할수록 단단해지는 재료를 가정하고, 그 재료의 첫 인장 곡선만 <code>HALF CYCLE</code>로 넣어 보았습니다. 첫 인장의 끝은 418 MPa와 417 MPa로 거의 같습니다. 그런데 되돌렸다가 다시 당기면 맞춘 모델은 428 MPa에 머물고, 원래 재료는 계속 올라가 10회째 499 MPa가 됩니다. 인장 곡선에는 "반복하면 얼마나 더 단단해지는가"가 들어 있지 않기 때문입니다. 반복할수록 물러지는 재료라면 반대로 응력을 높게 보게 됩니다.</p>
+<svg id="peak" height="270" role="img" aria-label="반복 횟수에 따른 인장 정점 응력"></svg>
+<p class="note">1회는 첫 인장 뒤에 압축했다가 다시 +3 %까지 당긴 시점입니다. 세로축은 400 MPa부터 시작합니다.</p>
+</section>
+
+<section>
+<h2>한쪽으로 쌓이는 변형(라쳇)을 보려면 선형 이동 경화로는 부족합니다</h2>
+<p>한 방향으로만 당기고 누르면서 응력을 +380 MPa와 −300 MPa 사이에서 20회 반복했습니다. 선형 이동 경화는 첫 인장 뒤 같은 루프를 되풀이할 뿐 변형이 쌓이지 않습니다. 복합 경화는 정점 변형률이 한 회에 약 1 %씩 늘어납니다. 일반적으로 배응력이 1개인 모델은 라쳇을 실제보다 크게 예측하기 쉽습니다. 라쳇이 중요하면 배응력을 2개 이상으로 늘리고(<code>NUMBER BACKSTRESSES</code>), 평균 응력이 있는 반복 시험까지 함께 맞추십시오.</p>
+<svg id="rat" height="270" role="img" aria-label="반복 횟수에 따른 정점 변형률"></svg>
+<p class="note">모델의 차이를 보이기 위한 소변형(<code>NLGEOM=NO</code>) 계산입니다. 20회째의 21 %는 소변형 가정을 벗어난 크기이므로 실제 변형량으로 읽지 마십시오. 선형 이동 경화는 기울기 5,000 MPa, 복합 경화는 C 10,000 MPa, γ 100이며 등방 성분은 없습니다. 여러 방향의 하중에서는 결과가 다를 수 있습니다.</p>
+</section>
+
+<section class="soft">
+<h2>하중 이력을 보고 모델을 고르십시오</h2>
+<div class="scroll"><table><tr><th>하중과 재료 거동</th><th>모델</th><th>필요한 시험</th></tr>
+<tr><td>한 방향 하중, 되돌림이 거의 없음</td><td>등방 경화<br><code>HARDENING=<wbr>ISOTROPIC</code></td><td>인장 1회</td></tr>
+<tr><td>작은 변형률에서 되돌림의 경향만 비교</td><td>선형 이동 경화<br><code>HARDENING=<wbr>KINEMATIC</code></td><td>인장 1회와 되돌림 곡선</td></tr>
+<tr><td>되돌림이 있고, 다시 항복하는 응력이 중요</td><td>복합 경화<br><code>HARDENING=<wbr>COMBINED</code></td><td>한두 번 되돌리면 첫 되돌림 곡선, 계속 반복하면 안정된 루프</td></tr>
+<tr><td>반복할수록 단단해지거나 물러짐</td><td>복합 경화 +<br><code>*CYCLIC HARDENING</code></td><td>첫 회부터 안정될 때까지의 반복 시험</td></tr>
+<tr><td>평균 응력이 있어 변형이 쌓임</td><td>복합 경화,<br>배응력 2개 이상</td><td>응력 제어, 비대칭 반복 시험</td></tr></table></div>
+<h3>계수는 이 순서로 정합니다</h3>
+<ol><li><b>초기 항복응력</b>을 첫 인장에서 직선을 벗어나는 점으로 읽습니다. 0.2 % 오프셋 항복강도는 보통 이보다 높습니다.</li><li><b>Q∞와 b</b>를 회차별 탄성 범위 폭의 <b>절반</b>이 변하는 모습에 맞춥니다. 정점 응력에는 중심의 이동도 섞여 있으므로 정점만 보고 정하지 않습니다.</li><li><b>C와 γ</b>를 안정된 루프에 맞춥니다. 응력에서 안정된 탄성 범위의 절반(초기 항복응력 + Q∞)을 뺀 나머지가 배응력이고, 변형률에서 탄성분을 뺀 것이 소성 변형률입니다. 이 둘의 관계에 맞춥니다.</li><li>전체 이력을 다시 계산해 함께 조정하고, 맞출 때 쓰지 않은 시험(다른 진폭, 비대칭 반복)으로 확인합니다. 한 곡선에 맞는 계수 조합은 여러 개일 수 있습니다.</li></ol>
+</section>
+
+<section>
+<h2>입력에서 자주 놓치는 것</h2>
+<h3>인장 곡선만 있을 때의 입력</h3>
+<p><b>진응력</b>과 <b>로그 소성 변형률</b>을 넣고, 첫 줄의 소성 변형률은 0으로 둡니다. 시험기에서 나온 공칭 값은 변환해야 하고, 변환은 목이 생기기 전까지만 맞습니다. 배응력 계수는 Abaqus가 맞춥니다. 단일 요소 모델에 <code>*PREPRINT, MODEL=YES</code>를 넣으면 맞춘 C와 γ를 .dat 파일에서 볼 수 있습니다. 곡선이 맞는지는 그 단일 요소의 응력-변형률로 확인하십시오. 이 입력만으로는 탄성 범위의 크기가 변하지 않으므로, 반복 경화나 연화가 있으면 <code>*CYCLIC HARDENING</code>을 따로 넣습니다.</p>
+<div class="code"><button type="button" data-c="hc">복사</button><pre id="hc">*PLASTIC, HARDENING=COMBINED, DATA TYPE=HALF CYCLE, NUMBER BACKSTRESSES=1
+** 응력, 소성 변형률
+300., 0.
+301.038, 0.000095
+316.537, 0.001617
+330.117, 0.003149
+342.018, 0.004690
+352.455, 0.006238
+361.618, 0.007792
+369.675, 0.009352
+376.774, 0.010916
+383.043, 0.012485
+388.594, 0.014057
+393.526, 0.015632
+397.923, 0.017210
+401.858, 0.018791
+405.394, 0.020373
+408.586, 0.021957
+411.480, 0.023543
+414.118, 0.025129
+416.533, 0.026717</pre></div>
+<h3>정적 회복은 *STATIC 스텝에서 작동하지 않습니다</h3>
+<p>고온에서 변형을 유지하는 동안 배응력이 풀리는 현상은 <code>*PLASTIC</code>의 <code>STATIC RECOVERY</code> 옵션으로 넣습니다. 계수를 직접 입력하는 <code>DATA TYPE=PARAMETERS</code>에서만 쓸 수 있습니다. 단일 요소로 1시간 유지했을 때 <code>*VISCO</code>에서는 배응력이 56.0에서 19.0 MPa로 줄었지만, <code>*STATIC</code>에서는 56.0 MPa 그대로였고 이를 알리는 경고도 없었습니다(Abaqus 2022).</p>
+<div class="code"><button type="button" data-c="sr">복사</button><pre id="sr">*PLASTIC, HARDENING=COMBINED, DATA TYPE=PARAMETERS, NUMBER BACKSTRESSES=1, STATIC RECOVERY
+** 초기 항복응력, C, gamma, 회복 속도(1/시간), 기준 응력, 지수 m
+300., 10000., 100., 0.001, 100., 2.</pre></div>
+<h3>응력으로 반복 하중을 줄 때의 수렴</h3>
+<p>위 라쳇 계산은 고정 증분(<code>*STATIC, DIRECT</code>)에서는 하중을 되돌리는 첫 증분에서 멈췄습니다. 자동 증분(최대 증분은 그대로)과 <code>*STEP, EXTRAPOLATION=NO</code>를 함께 쓰자 끝까지 계산되었습니다. 둘 중 어느 쪽의 효과인지는 나누어 보지 않았습니다.</p>
+</section>
+
+<section class="soft">
+<h2>해석을 내보내기 전에</h2>
+<ul><li>하중이 되돌아가는 부위가 있는가? 있다면 등방 경화를 쓴 이유를 설명할 수 있는가?</li><li>부품 모델과 같은 재료 입력으로 단일 요소를 반복시켜 시험 루프와 겹쳐 보았는가?</li><li>부품에서 나온 변형률 범위가 계수를 맞춘 시험의 범위 안에 있는가?</li><li>반복 횟수가 충분해 정점 응력이나 루프가 더 변하지 않는가?</li><li>배응력(ALPHA)과 PEEQ를 출력에 넣어 중심의 이동과 누적 소성을 따로 확인했는가?</li></ul>
+<h3>적용 한계</h3>
+<p>수치는 모두 가상 재료의 단일 요소 단축 해석 결과이며 시험과 비교한 값이 아닙니다. 노치나 여러 방향의 응력이 걸리는 부위는 실제 형상으로 따로 확인해야 합니다. 속도와 온도의 영향, 피로 수명은 다루지 않았습니다. 해석은 Abaqus 2022로 했습니다.</p>
+<p class="note">참고: SIMULIA Documentation, Models for Metals Subjected to Cyclic Loading / *PLASTIC / *CYCLIC HARDENING</p>
+</section>
+<script>
+/*CORE*/
+// uniaxial, small strain: nonlinear kinematic (one back stress) + exponential isotropic part, backward Euler per increment
+function run(m,path,E=200000){let e=0,ep=0,p=0,a=0,s=0;const o=[[0,0,0,m.s0,0]];
+ for(const t of path){const n=Math.max(1,Math.ceil(Math.abs(t-e)/1e-4-1e-9)),d=(t-e)/n;
+  for(let i=0;i<n;i++){e+=d;const tr=E*(e-ep),R=q=>m.s0+m.Q*(1-Math.exp(-m.b*q));
+   const g=x=>Math.sign(tr-a)||1;const sg=g();
+   if(Math.abs(tr-a)>R(p)){const F=x=>sg*(tr-sg*E*x-(a+sg*m.C*x)/(1+m.g*x))-R(p+x);let lo=0,hi=Math.abs(d)*2+1e-9;while(F(hi)>0)hi*=2;for(let k=0;k<50;k++){const c=(lo+hi)/2;F(c)>0?lo=c:hi=c}
+    const x=(lo+hi)/2;a=(a+sg*m.C*x)/(1+m.g*x);ep+=sg*x;p+=x}
+   s=E*(e-ep);o.push([e,s,a,R(p),p])}}return o}
+/*END*/
+{
+const D={"hero":[[0.0,0.0,0.0,0.0,0.0],[0.05,100.0,100.0,0.0,0.0],[0.1,200.0,200.0,0.0,0.0],[0.15,300.0,300.0,0.0,0.0],[0.2,302.44,302.44,0.000488,2.44],[0.25,304.88,304.88,0.000976,4.88],[0.3,307.32,307.32,0.001463,7.32],[0.35,309.76,309.76,0.001951,9.76],[0.4,312.2,312.2,0.002439,12.2],[0.45,314.63,314.63,0.002927,14.63],[0.5,317.07,317.07,0.003415,17.07],[0.55,319.51,319.51,0.003902,19.51],[0.6,321.95,321.95,0.00439,21.95],[0.65,324.39,324.39,0.004878,24.39],[0.7,326.83,326.83,0.005366,26.83],[0.75,329.27,329.27,0.005854,29.27],[0.8,331.71,331.71,0.006341,31.71],[0.85,334.15,334.15,0.006829,34.15],[0.9,336.59,336.59,0.007317,36.59],[0.95,339.02,339.02,0.007805,39.02],[1.0,341.46,341.46,0.008293,41.46],[1.05,343.9,343.9,0.00878,43.9],[1.1,346.34,346.34,0.009268,46.34],[1.15,348.78,348.78,0.009756,48.78],[1.2,351.22,351.22,0.010244,51.22],[1.25,353.66,353.66,0.010732,53.66],[1.3,356.1,356.1,0.01122,56.1],[1.35,358.54,358.54,0.011707,58.54],[1.4,360.98,360.98,0.012195,60.98],[1.45,363.41,363.41,0.012683,63.41],[1.5,365.85,365.85,0.013171,65.85],[1.55,368.29,368.29,0.013659,68.29],[1.6,370.73,370.73,0.014146,70.73],[1.65,373.17,373.17,0.014634,73.17],[1.7,375.61,375.61,0.015122,75.61],[1.75,378.05,378.05,0.01561,78.05],[1.8,380.49,380.49,0.016098,80.49],[1.85,382.93,382.93,0.016585,82.93],[1.9,385.37,385.37,0.017073,85.37],[1.95,387.8,387.8,0.017561,87.8],[2.0,390.24,390.24,0.018049,90.24],[2.05,392.68,392.68,0.018537,92.68],[2.1,395.12,395.12,0.019024,95.12],[2.15,397.56,397.56,0.019512,97.56],[2.2,400.0,400.0,0.02,100.0],[2.25,402.44,402.44,0.020488,102.44],[2.3,404.88,404.88,0.020976,104.88],[2.35,407.32,407.32,0.021463,107.32],[2.4,409.76,409.76,0.021951,109.76],[2.45,412.2,412.2,0.022439,112.2],[2.5,414.63,414.63,0.022927,114.63],[2.55,417.07,417.07,0.023415,117.07],[2.6,419.51,419.51,0.023902,119.51],[2.65,421.95,421.95,0.02439,121.95],[2.7,424.39,424.39,0.024878,124.39],[2.75,426.83,426.83,0.025366,126.83],[2.8,429.27,429.27,0.025854,129.27],[2.85,431.71,431.71,0.026341,131.71],[2.9,434.15,434.15,0.026829,134.15],[2.95,436.59,436.59,0.027317,136.59],[3.0,439.02,439.02,0.027805,139.02],[2.99,419.02,419.02,0.027805,139.02],[2.98,399.02,399.02,0.027805,139.02],[2.97,379.02,379.02,0.027805,139.02],[2.96,359.02,359.02,0.027805,139.02],[2.95,339.02,339.02,0.027805,139.02],[2.94,319.02,319.02,0.027805,139.02],[2.93,299.02,299.02,0.027805,139.02],[2.92,279.02,279.02,0.027805,139.02],[2.91,259.02,259.02,0.027805,139.02],[2.9,239.02,239.02,0.027805,139.02],[2.89,219.02,219.02,0.027805,139.02],[2.88,199.02,199.02,0.027805,139.02],[2.87,179.02,179.02,0.027805,139.02],[2.86,159.02,159.02,0.027805,139.02],[2.85,139.02,139.02,0.027805,139.02],[2.84,119.02,119.02,0.027805,139.02],[2.83,99.02,99.02,0.027805,139.02],[2.82,79.02,79.02,0.027805,139.02],[2.81,59.02,59.02,0.027805,139.02],[2.8,39.02,39.02,0.027805,139.02],[2.79,19.02,19.02,0.027805,139.02],[2.78,-0.98,-0.98,0.027805,139.02],[2.77,-20.98,-20.98,0.027805,139.02],[2.76,-40.98,-40.98,0.027805,139.02],[2.75,-60.98,-60.98,0.027805,139.02],[2.74,-80.98,-80.98,0.027805,139.02],[2.73,-100.98,-100.98,0.027805,139.02],[2.72,-120.98,-120.98,0.027805,139.02],[2.71,-140.98,-140.98,0.027805,139.02],[2.7,-160.98,-160.98,0.027805,139.02],[2.69,-180.98,-161.46,0.027805,138.54],[2.68,-200.98,-161.95,0.027805,138.05],[2.67,-220.98,-162.44,0.027805,137.56],[2.66,-240.98,-162.93,0.027805,137.07],[2.65,-260.98,-163.41,0.027805,136.59],[2.64,-280.98,-163.9,0.027805,136.1],[2.63,-300.98,-164.39,0.027805,135.61],[2.62,-320.98,-164.88,0.027805,135.12],[2.61,-340.98,-165.37,0.027805,134.63],[2.6,-360.98,-165.85,0.027805,134.15],[2.59,-380.98,-166.34,0.027805,133.66],[2.58,-400.98,-166.83,0.027805,133.17],[2.57,-420.98,-167.32,0.027805,132.68],[2.56,-439.15,-167.8,0.027814,132.2],[2.55,-439.56,-168.29,0.027912,131.71],[2.54,-440.05,-168.78,0.02801,131.22],[2.53,-440.54,-169.27,0.028107,130.73],[2.52,-441.02,-169.76,0.028205,130.24],[2.51,-441.51,-170.24,0.028302,129.76],[2.5,-442.0,-170.73,0.0284,129.27],[2.49,-442.49,-171.22,0.028497,128.78],[2.48,-442.97,-171.71,0.028595,128.29],[2.47,-443.46,-172.2,0.028692,127.8],[2.46,-443.95,-172.68,0.02879,127.32],[2.45,-444.44,-173.17,0.028888,126.83],[2.44,-444.93,-173.66,0.028985,126.34],[2.43,-445.41,-174.15,0.029083,125.85],[2.42,-445.9,-174.63,0.02918,125.37],[2.41,-446.39,-175.12,0.029278,124.88],[2.4,-446.88,-175.61,0.029375,124.39],[2.31,-451.27,-180.0,0.030253,120.0],[2.22,-455.66,-184.39,0.031131,115.61],[2.13,-460.05,-188.78,0.03201,111.22],[2.04,-464.44,-193.17,0.032888,106.83],[1.95,-468.83,-197.56,0.033766,102.44],[1.86,-473.22,-201.95,0.034644,98.05],[1.77,-477.61,-206.34,0.035522,93.66],[1.68,-482.0,-210.73,0.0364,89.27],[1.59,-486.39,-215.12,0.037278,84.88],[1.5,-490.78,-219.51,0.038156,80.49],[1.41,-495.17,-223.9,0.039034,76.1],[1.32,-499.56,-228.29,0.039912,71.71],[1.23,-503.95,-232.68,0.04079,67.32],[1.14,-508.34,-237.07,0.041668,62.93],[1.05,-512.73,-241.46,0.042546,58.54],[0.96,-517.12,-245.85,0.043424,54.15],[0.87,-521.51,-250.24,0.044302,49.76],[0.78,-525.9,-254.63,0.04518,45.37],[0.69,-530.29,-259.02,0.046058,40.98],[0.6,-534.68,-263.41,0.046936,36.59],[0.51,-539.07,-267.8,0.047814,32.2],[0.42,-543.46,-272.2,0.048692,27.8],[0.33,-547.85,-276.59,0.04957,23.41],[0.24,-552.24,-280.98,0.050449,19.02],[0.15,-556.63,-285.37,0.051327,14.63],[0.06,-561.02,-289.76,0.052205,10.24],[-0.03,-565.41,-294.15,0.053083,5.85],[-0.12,-569.8,-298.54,0.053961,1.46],[-0.21,-574.19,-302.93,0.054839,-2.93],[-0.3,-578.58,-307.32,0.055717,-7.32],[-0.39,-582.97,-311.71,0.056595,-11.71],[-0.48,-587.36,-316.1,0.057473,-16.1],[-0.57,-591.75,-320.49,0.058351,-20.49],[-0.66,-596.15,-324.88,0.059229,-24.88],[-0.75,-600.54,-329.27,0.060107,-29.27],[-0.84,-604.93,-333.66,0.060985,-33.66],[-0.93,-609.32,-338.05,0.061863,-38.05],[-1.02,-613.71,-342.44,0.062741,-42.44],[-1.11,-618.1,-346.83,0.063619,-46.83],[-1.2,-622.49,-351.22,0.064497,-51.22],[-1.29,-626.88,-355.61,0.065375,-55.61],[-1.38,-631.27,-360.0,0.066253,-60.0],[-1.47,-635.66,-364.39,0.067131,-64.39],[-1.56,-640.05,-368.78,0.06801,-68.78],[-1.65,-644.44,-373.17,0.068888,-73.17],[-1.74,-648.83,-377.56,0.069766,-77.56],[-1.83,-653.22,-381.95,0.070644,-81.95],[-1.92,-657.61,-386.34,0.071522,-86.34],[-2.01,-662.0,-390.73,0.0724,-90.73],[-2.1,-666.39,-395.12,0.073278,-95.12],[-2.19,-670.78,-399.51,0.074156,-99.51],[-2.28,-675.17,-403.9,0.075034,-103.9],[-2.37,-679.56,-408.29,0.075912,-108.29],[-2.46,-683.95,-412.68,0.07679,-112.68],[-2.55,-688.34,-417.07,0.077668,-117.07],[-2.64,-692.73,-421.46,0.078546,-121.46],[-2.73,-697.12,-425.85,0.079424,-125.85],[-2.82,-701.51,-430.24,0.080302,-130.24],[-2.91,-705.9,-434.63,0.08118,-134.63],[-3.0,-710.29,-439.02,0.082058,-139.02]],"kr":[2.69,-161.46341],"ir":[2.56,-439.15427],"kk":91,"ik":105,"t1":60,"d":[418.22,474.28,490.92,496.44,498.27,498.88,499.09,499.15,499.18,499.18,499.19],"h2":[417.1,427.7,427.7,427.7,427.7,427.7,427.7,427.7,427.7,427.7,427.7],"r1":[1.79,1.79,1.79,1.79,1.79,1.79,1.79,1.79,1.79,1.79,1.79,1.79,1.79,1.79,1.79,1.79,1.79,1.79,1.79,1.79],"r2":[1.7993,2.8203,3.8413000000000004,4.8623,5.8834,6.904399999999999,7.925400000000001,8.9464,9.9675,10.99,12.01,13.03,14.05,15.07,16.09,17.11,18.14,19.16,20.18,21.2],"ry":[0,22,[0,5,10,15,20]]},$=i=>document.getElementById(i),X=(a,b,c,d)=>v=>c+(v-a)/(b-a)*(d-c);
+const T=(x,y,t,c='',a='start')=>`<text x="${x}" y="${y}" class="${c}" text-anchor="${a}">${t}</text>`,L=(a,b,c,d,s='var(--line)',w=1,e='')=>`<line x1="${a}" y1="${b}" x2="${c}" y2="${d}" stroke="${s}" stroke-width="${w}" ${e}/>`;
+const P=(pts,s,w=2.5,e='')=>`<polyline points="${pts.map(q=>q[0].toFixed(1)+','+q[1].toFixed(1)).join(' ')}" fill="none" stroke="${s}" stroke-width="${w}" stroke-linejoin="round" ${e}/>`;
+const f=v=>v.toFixed(0).replace('-','−'),DA='stroke-dasharray="7 5"';
+function axes(w,h,xs,ys,xt,yt,xl,yl,l=46,r=w-8){return yt.map(v=>L(l,ys(v),r,ys(v),v?'var(--line)':'var(--mut)')+T(l-7,ys(v)+4,f(v),'m','end')).join('')+xt.map(v=>T(xs(v),h-20,String(v).replace('-','−'),'m','middle')).join('')+T((l+r)/2,h-2,xl,'m','middle')+T(0,11,yl,'m')}
+function hero(){const w=$('hero').clientWidth,h=400,k=+$('tt').value,small=w<620,r=small?w-104:w*.66,xs=X(-3.2,3.2,46,r),ys=X(-760,760,h-46,34);
+ let g=axes(w,h,xs,ys,[-3,-2,-1,0,1,2,3],[-600,-300,0,300,600],'변형률 (%)','응력 (MPa)',46,r);
+ const at=D.hero[k],c=[['iso',1],['kin',2]];
+ for(const[n,j]of c)g+=P(D.hero.slice(0,k+1).map(q=>[xs(q[0]),ys(q[j])]),`var(--${n})`,n=='iso'?5:2.8,n=='iso'?'':DA);
+ for(const[n,j]of c)g+=`<circle cx="${xs(at[0])}" cy="${ys(at[j])}" r="6" fill="var(--${n})" stroke="var(--bg)" stroke-width="2"/>`;
+ if(k>=D.kk)g+=`<circle cx="${xs(D.kr[0])}" cy="${ys(D.kr[1])}" r="7" fill="none" stroke="var(--ink)" stroke-width="2"/>`+T(xs(D.kr[0])-12,ys(D.kr[1])-6,'이동 '+f(D.kr[1]),'b','end');
+ if(k>=D.ik)g+=`<circle cx="${xs(D.ir[0])}" cy="${ys(D.ir[1])}" r="7" fill="none" stroke="var(--ink)" stroke-width="2"/>`+T(xs(D.ir[0])+(small?6:12),ys(D.ir[1])+(small?36:18),'등방 '+f(D.ir[1]),'b',small?'end':'start');
+ const bx=small?[r+34,r+78]:[r+(w-r)*.36,r+(w-r)*.76],bw=small?22:44;
+ [['iso','등방',at[1],0,300+5000*at[3]],['kin','이동',at[2],at[4],300]].forEach(([n,t,s,c,R],i)=>{const x=bx[i];g+=`<rect x="${x-bw/2}" y="${ys(c+R)}" width="${bw}" height="${ys(c-R)-ys(c+R)}" fill="var(--${n})" opacity=".22"/>`+L(x-bw/2,ys(c+R),x+bw/2,ys(c+R),`var(--${n})`,2.5)+L(x-bw/2,ys(c-R),x+bw/2,ys(c-R),`var(--${n})`,2.5)+L(x-bw/2,ys(c),x+bw/2,ys(c),`var(--${n})`,1.5,'stroke-dasharray="3 3"')+`<circle cx="${x}" cy="${ys(s)}" r="6" fill="var(--${n})" stroke="var(--bg)" stroke-width="2"/>`+T(x,ys(c+R)-7,f(c+R),'','middle')+T(x,ys(c-R)+17,f(c-R),'','middle')+T(x,h-2,t,'b '+n,'middle')});
+ g+=T((bx[0]+bx[1])/2,11,'탄성 범위','m','middle');$('hero').innerHTML=g;$('hero').querySelectorAll('.iso').forEach(q=>q.style.fill='var(--iso)');$('hero').querySelectorAll('.kin').forEach(q=>q.style.fill='var(--kin)');
+ $('say').textContent=k<=D.t1?'첫 인장: 두 모델의 곡선이 겹칩니다. 인장 시험만으로는 구별할 수 없습니다.':k<D.kk?'하중을 되돌리는 중: 둘 다 탄성으로 내려옵니다. 오른쪽에서 이동 경화의 범위가 위로 옮겨 간 것을 보십시오.':k<D.ik?'이동 경화가 먼저 압축 항복했습니다. 등방 경화는 아직 탄성입니다.':'등방 경화도 압축 항복했습니다. 같은 변형률에서 두 모델의 압축 응력은 이미 '+f(at[1])+' MPa와 '+f(at[2])+' MPa로 다릅니다.'}
+let tm=0;const stop=()=>{clearInterval(tm);tm=0;$('go').textContent='재생'};
+$('tt').oninput=()=>{stop();hero()};$('go').onclick=()=>{if(tm)return stop();if(+$('tt').value>=180)$('tt').value=0;$('go').textContent='멈춤';tm=setInterval(()=>{$('tt').value=+$('tt').value+1;hero();if(+$('tt').value>=180)stop()},35)};
+
+const S=[['s0','초기 항복응력 σ₀ (MPa)',200,600,10],['C','C (MPa)',0,60000,1000],['g','γ',0,400,5],['Q','Q∞ (MPa)',-150,300,10],['b','b',0,40,1],['A','변형률 진폭 (%)',.3,3,.1]];
+const M=[['선형 이동 경화',{s0:300,C:5000,g:0,Q:0,b:0,A:3}],['복합 경화',{s0:300,C:10000,g:100,Q:0,b:0,A:3}],['반복하면 단단해짐',{s0:300,C:10000,g:100,Q:100,b:10,A:3}],['반복하면 물러짐',{s0:300,C:30000,g:200,Q:-100,b:5,A:1.5}]];
+let m={...M[2][1]};
+$('pre').innerHTML=M.map((q,i)=>`<button type="button" data-i="${i}" aria-pressed="${i==2}">${q[0]}</button>`).join('');
+$('sl').innerHTML=S.map(q=>`<label class="sl" for="s_${q[0]}"><span>${q[1]}</span><output id="o_${q[0]}"></output><input id="s_${q[0]}" type="range" min="${q[2]}" max="${q[3]}" step="${q[4]}"></label>`).join('');
+function calc(){for(const[k]of S){$('s_'+k).value=m[k];$('o_'+k).textContent=(+m[k]).toLocaleString('en')}
+ const A=m.A/100,path=[];for(let i=0;i<10;i++)path.push(A,-A);path.push(A);const o=run(m,path),w=$('loop').clientWidth,h=330,pk=Math.max(400,...o.map(q=>Math.abs(q[1]))),st=pk>900?500:200,mx=Math.ceil(pk/st)*st,ty=[];for(let v=-Math.floor(mx/st)*st;v<=mx;v+=st)ty.push(v);
+ const xs=X(-m.A*1.06,m.A*1.06,46,w-8),ys=X(-mx,mx,h-42,22);const turn=o.map((q,i)=>i).filter(i=>i&&(i==o.length-1||(o[i][0]-o[i-1][0])*(o[i+1][0]-o[i][0])<0));
+ const pts=(a,b)=>o.slice(a,b+1).map(q=>[xs(q[0]*100),ys(q[1])]);
+ $('loop').innerHTML=axes(w,h,xs,ys,[-m.A,0,m.A].map(v=>+v.toFixed(1)),ty,'변형률 (%)','응력 (MPa)')+P(pts(turn[0],o.length-1),'var(--mut)',1,'opacity=".55"')+P(pts(0,turn[0]),'var(--iso)',3,DA)+P(pts(turn[turn.length-3],o.length-1),'var(--kin)',3)+L(w-218,7,w-186,7,'var(--iso)',3,DA)+T(w-180,11,'첫 인장')+L(w-116,7,w-84,7,'var(--kin)',3)+T(w-78,11,'마지막 1회');
+ const a=o[turn[0]],z=o[o.length-1];$('out').innerHTML=[['첫 인장 정점',a[1]],['마지막 인장 정점',z[1]],['마지막 중심 α',z[2]],['마지막 탄성 범위 폭',2*z[3]]].map(q=>`<div>${q[0]}<b>${f(q[1])} MPa</b></div>`).join('');
+ $('kw').textContent=`*PLASTIC, HARDENING=COMBINED, DATA TYPE=PARAMETERS, NUMBER BACKSTRESSES=1\n** 초기 항복응력, C, gamma\n${m.s0}., ${m.C}., ${m.g}.`+(m.Q&&m.b?`\n*CYCLIC HARDENING, PARAMETERS\n** 초기 항복응력, Q, b\n${m.s0}., ${m.Q}., ${m.b}.`:'')}
+$('sl').oninput=e=>{m[e.target.id.slice(2)]=+e.target.value;document.querySelectorAll('#pre button').forEach(b=>b.ariaPressed='false');calc()};
+$('pre').onclick=e=>{const i=e.target.dataset.i;if(i==null)return;m={...M[i][1]};document.querySelectorAll('#pre button').forEach((b,j)=>b.ariaPressed=String(j==i));calc()};
+
+function lines(id,ser,y0,y1,yt,yl,n,dg,x0=1){const w=$(id).clientWidth,h=270,r=w-(w<620?92:150),xs=X(x0,n,62,r),ys=X(y0,y1,h-42,24);
+ $(id).innerHTML=yt.map(v=>L(46,ys(v),r+8,ys(v))+T(39,ys(v)+4,v,'m','end')).join('')+(x0?[1,5,10,15,20]:[0,2,4,6,8,10]).map(v=>T(xs(v),h-20,v||'첫 인장','m','middle')).join('')+T((46+r)/2,h-2,'반복 횟수','m','middle')+T(0,11,yl,'m')+ser.map(([t,c,v,d])=>P(v.map((q,i)=>[xs(i+x0),ys(q)]),c,3,d)+v.map((q,i)=>`<circle cx="${xs(i+x0)}" cy="${ys(q)}" r="3.5" fill="${c}"/>`).join('')+T(r+12,ys(v[v.length-1])-3,t,'b')+T(r+12,ys(v[v.length-1])+14,v[v.length-1].toFixed(dg))).join('')}
+function all(){hero();calc();lines('peak',[['원래 재료','var(--iso)',D.d,''],['인장 1회로 맞춤','var(--kin)',D.h2,DA]],400,510,[400,420,440,460,480,500],'인장 정점 응력 (MPa)',10,0,0);lines('rat',[['복합 경화','var(--kin)',D.r2,''],['선형 이동 경화','var(--iso)',D.r1,DA]],...D.ry,'정점 변형률 (%)',20,1)}
+document.querySelectorAll('.code button').forEach(b=>b.onclick=async()=>{const t=$(b.dataset.c).textContent;try{await navigator.clipboard.writeText(t);b.textContent='복사됨'}catch{const r=document.createRange();r.selectNodeContents($(b.dataset.c));getSelection().removeAllRanges();getSelection().addRange(r);b.textContent='선택됨'}setTimeout(()=>b.textContent='복사',1500)});
+all();let W=innerWidth;addEventListener('resize',()=>{if(innerWidth!=W){W=innerWidth;all()}});addEventListener('beforeprint',all);matchMedia('print').addEventListener('change',all);
+}
+</script></body></html>
